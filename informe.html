@@ -1,0 +1,165 @@
+<!DOCTYPE html>
+<html lang="es-AR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Panel de afectados · Desarrollo Social · CEM Esquina</title>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Serif:wght@600&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
+<style>
+:root{--azul:#0e5a9e;--azul-claro:#e6f0f9;--ocre:#b8863d;--papel:#f8f5ee;--tinta:#1b2430;--gris:#5b6573;--borde:#d9d3c5;--rojo:#b3261e;--verde:#2e7d4f}
+*{box-sizing:border-box}body{margin:0;background:var(--papel);color:var(--tinta);font:14px/1.45 'IBM Plex Sans',system-ui,sans-serif}
+header{background:var(--azul);color:#fff;padding:16px 20px;border-bottom:4px solid var(--ocre);display:flex;gap:16px;align-items:center;flex-wrap:wrap}
+header h1{font:600 20px 'IBM Plex Serif',serif;margin:0}header small{opacity:.85;display:block}header .sp{flex:1}
+main{max-width:1280px;margin:0 auto;padding:16px}
+.card{background:#fff;border:1px solid var(--borde);border-radius:6px;box-shadow:0 1px 2px rgba(14,90,158,.07);padding:14px;margin-bottom:14px}
+.card h2{margin:0 0 10px;font:600 13px 'IBM Plex Mono';text-transform:uppercase;letter-spacing:.6px;color:var(--ocre)}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:10px}
+.kpi{border:1px solid var(--borde);border-radius:6px;padding:10px 12px;background:#fff}.kpi b{display:block;font:500 26px 'IBM Plex Mono';color:var(--azul)}.kpi span{color:var(--gris);font-size:12.5px}
+.kpi.alta b{color:var(--rojo)}
+.cols{display:grid;grid-template-columns:1fr 1fr;gap:14px}@media(max-width:900px){.cols{grid-template-columns:1fr}}
+.bar{display:grid;grid-template-columns:minmax(120px,40%) 1fr 36px;gap:8px;align-items:center;margin:4px 0;font-size:13px}
+.bar i{display:block;height:12px;background:var(--azul);border-radius:2px}.bar em{font:500 12px 'IBM Plex Mono';text-align:right;font-style:normal}
+#mapa{height:420px;border-radius:4px;border:1px solid var(--borde)}
+.filtros{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px}
+input,select{padding:8px 10px;border:1px solid var(--borde);border-radius:4px;font:inherit;background:#fff}
+button{font:inherit;cursor:pointer;background:var(--azul);color:#fff;border:0;border-radius:4px;padding:8px 14px;font-weight:600}button.sec{background:#fff;color:var(--azul);border:1px solid var(--azul)}
+table{border-collapse:collapse;width:100%}th,td{text-align:left;padding:8px;border-bottom:1px solid var(--borde);vertical-align:top}th{font:500 11.5px 'IBM Plex Mono';text-transform:uppercase;color:var(--gris);position:sticky;top:0;background:#fff}
+tr.h{cursor:pointer}tr.h:hover{background:var(--azul-claro)}
+.p{display:inline-block;padding:2px 9px;border-radius:3px;color:#fff;font:600 11.5px 'IBM Plex Mono'}.p.ALTA{background:var(--rojo)}.p.MEDIA{background:var(--ocre)}.p.BAJA{background:var(--verde)}
+tr.det td{background:#fcfbf8}.det dl{display:grid;grid-template-columns:150px 1fr;gap:4px 12px;margin:0}.det dt{color:var(--gris)}.det dd{margin:0}
+.det a{color:var(--azul)}
+#login{max-width:340px;margin:12vh auto;text-align:center}#login input{width:100%;margin:10px 0}
+.err{color:var(--rojo)}.vacio{color:var(--gris);padding:20px;text-align:center}
+@media print{header button,.filtros,#mapa,.noprint{display:none!important}body{background:#fff}.card{box-shadow:none}tr.det{display:table-row!important}}
+</style>
+</head>
+<body>
+<div id="login" class="card">
+  <h1 style="font:600 18px 'IBM Plex Serif'">Panel de hogares afectados</h1>
+  <p style="color:var(--gris)">Cargando datos…</p>
+  <p class="err" id="loginErr"></p>
+</div>
+
+<div id="app" hidden>
+<header>
+  <div><small>MUNICIPALIDAD DE ESQUINA · CEM → SECRETARÍA DE DESARROLLO SOCIAL</small><h1 id="titulo">Panel de hogares afectados</h1><small id="gen"></small></div>
+  <div class="sp"></div>
+  <button class="sec" id="refrescar">Actualizar</button><button class="sec" id="csv">Descargar CSV</button><button class="sec" onclick="window.print()">Imprimir / PDF</button>
+</header>
+<main>
+  <div class="kpis" id="kpis"></div>
+  <div class="cols" style="margin-top:14px">
+    <div class="card"><h2>Carga de trabajo por área (sin resolver)</h2><div id="areas"></div></div>
+    <div class="card"><h2>Necesidades más frecuentes</h2><div id="nec"></div></div>
+  </div>
+  <div class="cols">
+    <div class="card"><h2>Mapa de hogares</h2><div id="mapa"></div></div>
+    <div class="card"><h2>Por barrio</h2><div id="barrios"></div></div>
+  </div>
+  <div class="card">
+    <h2>Hogares</h2>
+    <div class="filtros noprint">
+      <input id="q" placeholder="Buscar nombre, DNI, dirección…" style="flex:1;min-width:200px">
+      <select id="fp"><option value="">Toda prioridad</option><option>ALTA</option><option>MEDIA</option><option>BAJA</option></select>
+      <select id="fb"><option value="">Todos los barrios</option></select>
+      <select id="fa"><option value="">Todas las áreas</option></select>
+      <select id="fe"><option value="">Pendientes y resueltos</option><option value="pend" selected>Solo sin resolver</option><option>Nuevo</option><option>En gestión</option><option>Resuelto</option></select>
+    </div>
+    <div style="overflow-x:auto"><table><thead><tr><th>Prioridad</th><th>Referente</th><th>Barrio / dirección</th><th>Pers.</th><th>Necesidades</th><th>Áreas</th><th>Estado</th></tr></thead><tbody id="tb"></tbody></table></div>
+    <p class="noprint" style="color:var(--gris);font-size:12.5px">El estado, el responsable y las notas de seguimiento se editan en la planilla (columnas “estado”, “asignado_a”, “fecha_intervencion”, “nota_seguimiento”).</p>
+  </div>
+</main>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<script>
+const CONFIG = { APPS_SCRIPT_URL:'https://script.google.com/macros/s/AKfycbwxfDSVTaWjJAu9PR6UQ1R-6juxnblxZVAuQySW_SpZZ3hxQHHdjbPNgXvayAr3QbEXLQ/exec', CENTRO:[-30.0167,-59.5333], REFRESCO_MS:120000 };
+const SEP=' | ', $=s=>document.querySelector(s);
+const esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+let D=null, mapa, capa;
+const COLOR={ALTA:'#b3261e',MEDIA:'#b8863d',BAJA:'#2e7d4f'};
+
+async function cargar(){
+  const r = await fetch(`${CONFIG.APPS_SCRIPT_URL}?action=informe`,{cache:'no-store'});
+  const j = await r.json(); if(!j.ok) throw new Error(j.error||'error'); D=j.datos; return D;
+}
+async function entrar(){
+  $('#loginErr').textContent='';
+  if(CONFIG.APPS_SCRIPT_URL.startsWith('PEGAR')){ $('#loginErr').textContent='Falta configurar CONFIG.APPS_SCRIPT_URL.'; return; }
+  try{ await cargar(); $('#login').hidden=true; $('#app').hidden=false; pintar(); setInterval(()=>cargar().then(pintar).catch(()=>{}),CONFIG.REFRESCO_MS); }
+  catch(e){ $('#loginErr').textContent = 'No se pudo conectar con el servidor.'; }
+}
+$('#refrescar').onclick=()=>cargar().then(pintar);
+entrar();
+
+const orden=o=>Object.entries(o).sort((a,b)=>b[1]-a[1]);
+function barras(el,pares,max){ const m=Math.max(1,...pares.map(p=>p[1])); $(el).innerHTML = pares.slice(0,max||99).map(([k,v])=>`<div class="bar"><span>${esc(k)}</span><span><i style="width:${v/m*100}%"></i></span><em>${v}</em></div>`).join('')||'<div class="vacio">Sin datos</div>'; }
+
+function pintar(){
+  const R=D.resumen;
+  $('#titulo').textContent='Hogares afectados — '+D.evento;
+  $('#gen').textContent='Actualizado '+new Date(D.generado).toLocaleString('es-AR');
+  const k=(n,t,c)=>`<div class="kpi ${c||''}"><b>${(n||0).toLocaleString('es-AR')}</b><span>${t}</span></div>`;
+  $('#kpis').innerHTML = k(R.hogares,'hogares')+k(R.personas,'personas')+k(R.prioridad.ALTA,'prioridad alta','alta')+k(R.pendientes,'sin resolver')+k(R.menores_18,'menores de 18')+k(R.menores_5,'menores de 5')+k(R.mayores_65,'mayores de 65')+k(R.embarazadas,'embarazadas')+k(R.discapacidad,'con discapacidad')+k(R.cronicos,'con enfermedad crónica');
+  barras('#areas',orden(R.areas)); barras('#nec',orden(R.necesidades),12);
+  barras('#barrios',Object.values(R.barrios).sort((a,b)=>b.hogares-a.hogares).map(b=>[b.nombre+(b.alta?` (${b.alta} alta)`:''),b.hogares]));
+  // filtros dinámicos
+  const sel=(id,vals,def)=>{ const el=$(id), v=el.value; el.innerHTML=`<option value="">${def}</option>`+vals.map(x=>`<option>${esc(x)}</option>`).join(''); el.value=v; };
+  sel('#fb',[...new Set(D.hogares.map(h=>String(h.barrio||'').trim()).filter(Boolean))].sort(),'Todos los barrios');
+  sel('#fa',Object.keys(R.areas).sort(),'Todas las áreas');
+  tabla();
+}
+['q','fp','fb','fa','fe'].forEach(i=>$('#'+i).addEventListener('input',tabla));
+
+function filtrados(){
+  const q=$('#q').value.toLowerCase(), fp=$('#fp').value, fb=$('#fb').value, fa=$('#fa').value, fe=$('#fe').value;
+  const ord={ALTA:0,MEDIA:1,BAJA:2};
+  return D.hogares.filter(h=>
+    (!q||[h.referente,h.dni,h.direccion,h.barrio,h.id].join(' ').toLowerCase().includes(q)) && (!fp||h.prioridad===fp) && (!fb||String(h.barrio).trim()===fb) &&
+    (!fa||String(h.areas).split(SEP).includes(fa)) && (!fe||(fe==='pend'?h.estado!=='Resuelto':h.estado===fe))
+  ).sort((a,b)=>(ord[a.prioridad]-ord[b.prioridad])||(b.puntaje-a.puntaje));
+}
+function tabla(){
+  const hs=filtrados();
+  $('#tb').innerHTML = hs.map(h=>`<tr class="h" data-id="${esc(h.id)}"><td><span class="p ${esc(h.prioridad)}">${esc(h.prioridad)}</span></td><td><b>${esc(h.referente)}</b><br><small>${esc(h.telefono)}</small></td>
+    <td>${esc(h.barrio)}<br><small>${esc(h.direccion)}</small></td><td>${esc(h.personas)}</td><td>${esc(String(h.necesidades).split(SEP).slice(0,4).join(', '))}${String(h.necesidades).split(SEP).length>4?'…':''}</td>
+    <td>${esc(String(h.areas).split(SEP).join(', '))}</td><td>${esc(h.estado)}</td></tr>`).join('') || '<tr><td colspan="7" class="vacio">No hay hogares con esos filtros.</td></tr>';
+  document.querySelectorAll('tr.h').forEach(tr=>tr.onclick=()=>detalle(tr));
+  pintarMapa(hs);
+}
+function detalle(tr){
+  const n=tr.nextElementSibling; if(n&&n.classList.contains('det')){ n.remove(); return; }
+  const h=D.hogares.find(x=>x.id===tr.dataset.id), L=s=>esc(String(s||'').split(SEP).filter(Boolean).join(' · '))||'—';
+  const ints=(h.integrantes||[]).map(m=>`${esc(m.nombre)} (${esc(m.edad===''?'s/d':m.edad)} a.${m.condiciones?' · '+esc(String(m.condiciones).split(SEP).join(', ')):''})`).join('<br>');
+  const d=document.createElement('tr'); d.className='det';
+  d.innerHTML=`<td colspan="7"><dl>
+   <dt>Código</dt><dd>${esc(h.id)} · relevó ${esc(h.relevador)}</dd><dt>DNI / contacto</dt><dd>${esc(h.dni)||'—'} · ${esc(h.telefono)} ${h.telefono_alt?'/ '+esc(h.telefono_alt):''}</dd>
+   <dt>Ubicación</dt><dd>${esc(h.direccion)}, ${esc(h.barrio)} — ${esc(h.referencia)||'sin referencia'} ${h.mapa?`· <a href="${esc(h.mapa)}" target="_blank" rel="noopener">abrir en Google Maps</a>`:''}</dd>
+   <dt>Grupo familiar</dt><dd>${ints||'—'}</dd><dt>Situación</dt><dd>${esc(h.situacion_actual)} · Vivienda habitable: ${esc(h.habitable)} · Agua: ${esc(h.nivel_agua)||'—'}</dd>
+   <dt>Servicios cortados</dt><dd>${L(h.servicios_cortados)}</dd><dt>Bienes perdidos</dt><dd>${L(h.bienes_perdidos)}</dd><dt>Cobertura / programas</dt><dd>${esc(h.cobertura)||'—'} · ${L(h.programas)}</dd>
+   <dt>Necesidades</dt><dd>${L(h.necesidades)} ${h.detalle_necesidades?'<br><i>'+esc(h.detalle_necesidades)+'</i>':''}</dd>
+   <dt>Qué hace cada área</dt><dd>${esc(h.detalle_areas).replace(/\n/g,'<br>')||L(h.areas)}</dd>
+   <dt>Motivo de prioridad</dt><dd>${L(h.motivos)} (puntaje ${esc(h.puntaje)})</dd><dt>Observaciones</dt><dd>${esc(h.observaciones)||'—'}</dd>
+   <dt>Archivos</dt><dd>${h.ficha_pdf?`<a href="${esc(h.ficha_pdf)}" target="_blank" rel="noopener">Ficha PDF</a>`:''} ${h.carpeta?`· <a href="${esc(h.carpeta)}" target="_blank" rel="noopener">${esc(h.fotos)} foto(s)</a>`:''} <small>(requieren sesión de Google con acceso)</small></dd>
+  </dl></td>`;
+  tr.after(d);
+}
+function pintarMapa(hs){
+  if(!window.L) return;
+  if(!mapa){ mapa=L.map('mapa').setView(CONFIG.CENTRO,13); L.tileLayer('https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png',{attribution:'© OpenStreetMap © CARTO',maxZoom:19}).addTo(mapa); capa=L.layerGroup().addTo(mapa); }
+  capa.clearLayers(); const pts=[];
+  hs.forEach(h=>{ if(h.lat===''||h.lng==='') return; const p=[+h.lat,+h.lng]; pts.push(p);
+    L.circleMarker(p,{radius:h.prioridad==='ALTA'?9:7,color:'#fff',weight:2,fillColor:COLOR[h.prioridad],fillOpacity:.95}).addTo(capa)
+      .bindPopup(`<b>${esc(h.referente)}</b><br>${esc(h.direccion)}, ${esc(h.barrio)}<br>${esc(h.prioridad)} · ${esc(h.personas)} pers.`); });
+  if(pts.length) mapa.fitBounds(pts,{padding:[30,30],maxZoom:16}); setTimeout(()=>mapa.invalidateSize(),100);
+}
+$('#csv').onclick=()=>{
+  const cols=Object.keys(D.hogares[0]||{}).filter(c=>c!=='integrantes');
+  const f=v=>'"'+String(v==null?'':v).replace(/"/g,'""')+'"';
+  const csv='﻿'+[cols.join(';'),...filtrados().map(h=>cols.map(c=>f(h[c])).join(';'))].join('\n');
+  const a=document.createElement('a'); a.href=URL.createObjectURL(new Blob([csv],{type:'text/csv;charset=utf-8'})); a.download='afectados.csv'; a.click();
+};
+</script>
+</body>
+</html>
